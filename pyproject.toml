@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "zhfix"
+version = "0.1.0"
+description = "中文文稿校对：规则 lint + 拼写模型打底，可选本地语法模型与 LLM 终审，输出最小编辑，永不改写风格"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+authors = [{ name = "James Zhang" }]
+keywords = ["chinese", "proofreading", "grammar", "csc", "cgec", "校对", "纠错"]
+dependencies = [
+    "torch>=2.0",
+    "transformers>=4.40",
+    "jieba>=0.42",
+]
+
+[project.urls]
+Repository = "https://github.com/partyfly/zhfix"
+
+[project.scripts]
+zhfix = "zhfix.cli:main"
+zhfix-web = "zhfix.web:main"
+
+[tool.setuptools]
+packages = ["zhfix"]
+
+[tool.setuptools.package-data]
+zhfix = ["whitelist.txt", "static/*.html"]

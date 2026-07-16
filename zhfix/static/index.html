@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>zhfix · 中文校对</title>
+<style>
+  :root {
+    --bg: #f7f6f3; --pane: #ffffff; --ink: #24292f; --ink-2: #6a737d;
+    --line: #e3e1dc; --accent: #24292f;
+    --err: #c4372c; --err-bg: rgba(196,55,44,.10);
+    --warn: #9a6700; --warn-bg: rgba(191,135,0,.13);
+    --style: #4c637a; --style-bg: rgba(76,99,122,.10);
+    --ok: #1a7f37; --focus: rgba(196,55,44,.22);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14161a; --pane: #1c1f24; --ink: #d7dce2; --ink-2: #8b949e;
+      --line: #2d323a; --accent: #d7dce2;
+      --err: #f47067; --err-bg: rgba(244,112,103,.14);
+      --warn: #d4a72c; --warn-bg: rgba(212,167,44,.15);
+      --style: #8fa8bf; --style-bg: rgba(143,168,191,.13);
+      --ok: #57ab5a; --focus: rgba(244,112,103,.28);
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 15px/1.6 -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  }
+  header {
+    display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+    padding: 12px 20px; border-bottom: 1px solid var(--line); background: var(--pane);
+    position: sticky; top: 0; z-index: 5;
+  }
+  header h1 { font-size: 15px; margin: 0 8px 0 0; letter-spacing: .02em; }
+  header h1 span { color: var(--ink-2); font-weight: 400; }
+  label.opt { display: flex; align-items: center; gap: 5px; color: var(--ink-2); font-size: 13px; cursor: pointer; user-select: none; }
+  button {
+    font: inherit; font-size: 13px; padding: 5px 14px; border-radius: 6px;
+    border: 1px solid var(--line); background: var(--pane); color: var(--ink); cursor: pointer;
+  }
+  button:hover { border-color: var(--ink-2); }
+  button.primary { background: var(--accent); color: var(--bg); border-color: var(--accent); font-weight: 600; }
+  button:disabled { opacity: .45; cursor: default; }
+  #status { color: var(--ink-2); font-size: 13px; margin-left: auto; }
+  #status b.e { color: var(--err); } #status b.w { color: var(--warn); } #status b.s { color: var(--style); }
+
+  main { display: flex; gap: 0; align-items: stretch; min-height: calc(100vh - 54px); }
+  #paneWrap { flex: 1; min-width: 0; padding: 28px 36px; display: flex; justify-content: center; }
+  #editor, #doc {
+    width: 100%; max-width: 780px; background: var(--pane);
+    border: 1px solid var(--line); border-radius: 10px; padding: 34px 40px;
+    font-size: 16px; line-height: 2.0; color: var(--ink);
+  }
+  #editor { min-height: 70vh; resize: vertical; outline: none; font-family: inherit; }
+  #editor:focus { border-color: var(--ink-2); }
+  #doc { white-space: pre-wrap; overflow-wrap: break-word; }
+  #doc mark {
+    border-radius: 3px; padding: 1px 1px; cursor: pointer; color: inherit;
+    text-decoration: underline wavy; text-decoration-thickness: 1.5px; text-underline-offset: 4px;
+  }
+  #doc mark.lv-error { background: var(--err-bg); text-decoration-color: var(--err); }
+  #doc mark.lv-warn  { background: var(--warn-bg); text-decoration-color: var(--warn); }
+  #doc mark.lv-style { background: var(--style-bg); text-decoration-color: var(--style); text-decoration-style: dotted; }
+  #doc mark.flash { outline: 2px solid var(--focus); outline-offset: 1px; }
+
+  aside {
+    width: 340px; flex-shrink: 0; border-left: 1px solid var(--line);
+    background: var(--pane); padding: 16px; overflow-y: auto;
+    max-height: calc(100vh - 54px); position: sticky; top: 54px;
+  }
+  aside .empty { color: var(--ink-2); font-size: 13px; padding: 24px 8px; text-align: center; }
+  .item {
+    border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-bottom: 10px;
+    font-size: 13px; cursor: pointer;
+  }
+  .item.focus { border-color: var(--ink-2); }
+  .item.done { opacity: .5; }
+  .item .head { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+  .badge { font-size: 11px; padding: 1px 7px; border-radius: 10px; font-weight: 600; }
+  .badge.lv-error { color: var(--err); background: var(--err-bg); }
+  .badge.lv-warn  { color: var(--warn); background: var(--warn-bg); }
+  .badge.lv-style { color: var(--style); background: var(--style-bg); }
+  .item .conf { color: var(--ink-2); font-size: 11px; }
+  .item .change { font-size: 14px; margin: 2px 0; }
+  .item .change del { color: var(--err); text-decoration-thickness: 1.5px; }
+  .item .change ins { color: var(--ok); text-decoration: none; font-weight: 600; }
+  .item .msg { color: var(--ink-2); margin-bottom: 6px; }
+  .item .acts { display: flex; gap: 8px; }
+  .item .acts button { font-size: 12px; padding: 2px 10px; }
+  .item .state { font-size: 12px; color: var(--ink-2); }
+  .spin { display: inline-block; width: 12px; height: 12px; border: 2px solid var(--ink-2);
+          border-top-color: transparent; border-radius: 50%; animation: r .7s linear infinite;
+          vertical-align: -2px; margin-right: 6px; }
+  @keyframes r { to { transform: rotate(360deg); } }
+  @media (max-width: 900px) {
+    main { flex-direction: column; }
+    aside { width: auto; border-left: none; border-top: 1px solid var(--line); position: static; max-height: none; }
+    #paneWrap { padding: 16px; }
+    #editor, #doc { padding: 20px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>zhfix <span>中文校对</span></h1>
+  <button id="btnCheck" class="primary">检查</button>
+  <button id="btnBack" hidden>返回编辑</button>
+  <button id="btnCopy" hidden>复制全文</button>
+  <label class="opt"><input type="checkbox" id="optCsc" checked>拼写模型</label>
+  <label class="opt" title="本地 4B 语法模型：擅长短句病句，长句/科技文召回有限（实测），全文约 2-4 分钟"><input type="checkbox" id="optCgec">语法模型</label>
+  <label class="opt"><input type="checkbox" id="optStyle" checked>风格建议</label>
+  <label class="opt" title="调用 Claude 扫语病（跨句代词/语义类），较慢"><input type="checkbox" id="optLlm">AI 终审</label>
+  <span id="status">贴入文字，点「检查」或按 ⌘⏎</span>
+</header>
+<main>
+  <div id="paneWrap">
+    <textarea id="editor" placeholder="把文章贴进来……"></textarea>
+    <div id="doc" hidden></div>
+  </div>
+  <aside id="list"><div class="empty">检查结果会出现在这里</div></aside>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const state = { text: "", edits: [], mode: "edit" };
+const LV = { error: "错误", warn: "提醒", style: "风格" };
+
+$("btnCheck").onclick = runCheck;
+$("btnBack").onclick = () => { state.mode = "edit"; $("editor").value = state.text; render(); };
+$("btnCopy").onclick = async () => {
+  await navigator.clipboard.writeText(state.text);
+  flashStatus("已复制全文");
+};
+$("editor").addEventListener("keydown", e => {
+  if ((e.metaKey || e.ctrlKey) && e.key === "Enter") runCheck();
+});
+
+async function runCheck() {
+  const text = state.mode === "edit" ? $("editor").value : state.text;
+  if (!text.trim()) return;
+  state.text = text;
+  setBusy(true);
+  try {
+    const r = await fetch("/api/check", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text, csc: $("optCsc").checked, style: $("optStyle").checked,
+                             cgec: $("optCgec").checked, llm: $("optLlm").checked }),
+    });
+    const data = await r.json();
+    if (data.error) throw new Error(data.error);
+    state.edits = data.edits.map((e, i) => ({ ...e, id: i, status: "open" }));
+    state.llmError = data.llm_error || null;
+    state.cgecError = data.cgec_error || null;
+    state.mode = "review";
+  } catch (err) {
+    $("status").textContent = "出错：" + err.message;
+    setBusy(false, true);
+    return;
+  }
+  setBusy(false);
+  render();
+}
+
+function setBusy(busy, keepStatus) {
+  $("btnCheck").disabled = busy;
+  if (busy) $("status").innerHTML = '<span class="spin"></span>检查中' +
+    ($("optCgec").checked ? '（语法模型逐句推理，长文需几分钟）'
+      : $("optLlm").checked ? '（AI 终审需十几秒到一分钟）'
+      : $("optCsc").checked ? '（拼写模型推理）' : '') + '…';
+  else if (!keepStatus) updateStatus();
+}
+
+function updateStatus() {
+  if (state.mode === "edit") { $("status").textContent = "贴入文字，点「检查」或按 ⌘⏎"; return; }
+  const open = state.edits.filter(e => e.status === "open");
+  const c = { error: 0, warn: 0, style: 0 };
+  open.forEach(e => c[e.level]++);
+  const done = state.edits.length - open.length;
+  $("status").innerHTML = open.length
+    ? `${open.length} 处待处理（<b class="e">${c.error} 错误</b> / <b class="w">${c.warn} 提醒</b> / <b class="s">${c.style} 风格</b>）` +
+      (done ? ` · 已处理 ${done}` : "")
+    : (state.edits.length ? "全部处理完毕 ✓" : "未发现问题 ✓");
+  if (state.cgecError) $("status").innerHTML += ` · <b class="e">语法模型未跑</b>（${state.cgecError}）`;
+  if (state.llmError) $("status").innerHTML += ` · <b class="e">AI 终审未跑</b>（${state.llmError}）`;
+}
+
+function flashStatus(msg) {
+  const old = $("status").innerHTML;
+  $("status").textContent = msg;
+  setTimeout(() => { $("status").innerHTML = old; }, 1500);
+}
+
+function render() {
+  const editing = state.mode === "edit";
+  $("editor").hidden = !editing;
+  $("doc").hidden = editing;
+  $("btnBack").hidden = editing;
+  $("btnCopy").hidden = editing;
+  $("btnCheck").textContent = editing ? "检查" : "重新检查";
+  if (!editing) { renderDoc(); renderList(); }
+  else $("list").innerHTML = '<div class="empty">检查结果会出现在这里</div>';
+  updateStatus();
+}
+
+function renderDoc() {
+  const doc = $("doc");
+  doc.textContent = "";
+  const open = state.edits.filter(e => e.status === "open").sort((a, b) => a.start - b.start);
+  let pos = 0;
+  for (const e of open) {
+    if (e.start > pos) doc.appendChild(document.createTextNode(state.text.slice(pos, e.start)));
+    const m = document.createElement("mark");
+    m.className = "lv-" + e.level;
+    m.dataset.id = e.id;
+    m.textContent = e.end > e.start ? state.text.slice(e.start, e.end) : "·";
+    m.title = e.message;
+    m.onclick = () => focusItem(e.id, true);
+    doc.appendChild(m);
+    pos = Math.max(e.end, e.start);
+  }
+  doc.appendChild(document.createTextNode(state.text.slice(pos)));
+}
+
+function renderList() {
+  const list = $("list");
+  list.textContent = "";
+  if (!state.edits.length) {
+    list.innerHTML = '<div class="empty">未发现问题 ✓</div>';
+    return;
+  }
+  for (const e of state.edits) {
+    const it = document.createElement("div");
+    it.className = "item" + (e.status !== "open" ? " done" : "");
+    it.dataset.id = e.id;
+
+    const head = document.createElement("div");
+    head.className = "head";
+    const badge = document.createElement("span");
+    badge.className = "badge lv-" + e.level;
+    badge.textContent = LV[e.level] + " · " + e.category;
+    head.appendChild(badge);
+    if (e.source !== "rules") {
+      const conf = document.createElement("span");
+      conf.className = "conf";
+      conf.textContent = e.source === "claude" ? "AI"
+        : e.source === "cgec" ? "4B" : e.confidence.toFixed(2);
+      head.appendChild(conf);
+    }
+    it.appendChild(head);
+
+    const change = document.createElement("div");
+    change.className = "change";
+    const del = document.createElement("del");
+    del.textContent = e.original || "∅";
+    change.appendChild(del);
+    if (e.replacement != null) {
+      change.appendChild(document.createTextNode(" → "));
+      const ins = document.createElement("ins");
+      ins.textContent = e.replacement || "（删除）";
+      change.appendChild(ins);
+    }
+    it.appendChild(change);
+
+    const msg = document.createElement("div");
+    msg.className = "msg";
+    msg.textContent = e.message;
+    it.appendChild(msg);
+
+    if (e.status === "open") {
+      const acts = document.createElement("div");
+      acts.className = "acts";
+      if (e.replacement != null) {
+        const ok = document.createElement("button");
+        ok.textContent = "接受";
+        ok.onclick = ev => { ev.stopPropagation(); accept(e.id); };
+        acts.appendChild(ok);
+      }
+      const no = document.createElement("button");
+      no.textContent = "忽略";
+      no.onclick = ev => { ev.stopPropagation(); ignore(e.id); };
+      acts.appendChild(no);
+      it.appendChild(acts);
+    } else {
+      const st = document.createElement("div");
+      st.className = "state";
+      st.textContent = e.status === "accepted" ? "✓ 已接受" : "已忽略";
+      it.appendChild(st);
+    }
+    it.onclick = () => focusItem(e.id, false);
+    list.appendChild(it);
+  }
+}
+
+function accept(id) {
+  const e = state.edits.find(x => x.id === id);
+  if (!e || e.replacement == null || e.status !== "open") return;
+  state.text = state.text.slice(0, e.start) + e.replacement + state.text.slice(e.end);
+  const delta = e.replacement.length - (e.end - e.start);
+  for (const o of state.edits)
+    if (o.id !== id && o.status === "open" && o.start >= e.end) { o.start += delta; o.end += delta; }
+  e.status = "accepted";
+  render();
+}
+
+function ignore(id) {
+  const e = state.edits.find(x => x.id === id);
+  if (e) e.status = "ignored";
+  render();
+}
+
+function focusItem(id, fromDoc) {
+  document.querySelectorAll(".item.focus").forEach(x => x.classList.remove("focus"));
+  const it = document.querySelector(`.item[data-id="${id}"]`);
+  if (it) { it.classList.add("focus"); if (fromDoc) it.scrollIntoView({ block: "nearest", behavior: "smooth" }); }
+  if (!fromDoc) {
+    const m = document.querySelector(`mark[data-id="${id}"]`);
+    if (m) {
+      m.scrollIntoView({ block: "center", behavior: "smooth" });
+      m.classList.add("flash");
+      setTimeout(() => m.classList.remove("flash"), 1200);
+    }
+  }
+}
+</script>
+</body>
+</html>
